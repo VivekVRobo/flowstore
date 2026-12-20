@@ -38,6 +38,9 @@ jobs:
             printf 'Status: unsigned experimental Linux build.\n'
           } > dist/build-info.txt
 
+      - name: Run shard storage regression tests
+        run: go test ./internal/storage
+
       - name: Upload Linux build artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -138,6 +141,9 @@ jobs:
             "Embedded product version: $version"
             'Status: unsigned experimental build; no SignPath certificate is applied.'
           ) | Set-Content -Path dist/build-info.txt -Encoding utf8NoBOM
+
+      - name: Run shard storage regression tests
+        run: go test ./internal/storage
 
       - name: Upload unsigned build artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
