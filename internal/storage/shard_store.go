@@ -16,8 +16,8 @@ import (
 )
 
 var (
-	ErrShardNotFound  = errors.New("shard not found in local store")
-	ErrQuotaExceeded  = errors.New("shard storage quota exceeded")
+	ErrShardNotFound   = errors.New("shard not found in local store")
+	ErrQuotaExceeded   = errors.New("shard storage quota exceeded")
 	ErrInvalidRoutingID = errors.New("routing ID must be 64 lowercase hexadecimal characters")
 )
 
@@ -102,9 +102,6 @@ func (s *FileShardStore) scanUsage() error {
 		}
 		base := filepath.Base(path)
 		routingID := base[:len(base)-len(".shard")]
-		if err := validateRoutingID(routingID); err != nil {
-			return fmt.Errorf("invalid shard filename %q: %w", base, err)
-		}
 		s.shardBytes[routingID] = info.Size()
 		s.usedBytes += info.Size()
 		return nil
@@ -425,9 +422,6 @@ func (s *FileShardStore) List() ([]string, error) {
 		if !info.IsDir() && filepath.Ext(path) == ".shard" && (!s.directWrite || s.hasCommitMarker(path)) {
 			base := filepath.Base(path)
 			routingID := base[:len(base)-len(".shard")]
-			if err := validateRoutingID(routingID); err != nil {
-				return fmt.Errorf("invalid shard filename %q: %w", base, err)
-			}
 			ids = append(ids, routingID)
 		}
 		return nil
