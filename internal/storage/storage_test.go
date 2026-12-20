@@ -2,6 +2,7 @@ package storage
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -126,5 +127,61 @@ func TestNodeDBOperations(t *testing.T) {
 	_, err = db.GetShardMeta(routingID)
 	if err == nil {
 		t.Fatal("expected error getting deleted shard, got nil")
+	}
+}
+
+func TestValidateRoutingIDRequiresCanonicalLowercaseHex(t *testing.T) {
+	valid := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	if err := validateRoutingID(valid); err != nil {
+		t.Fatalf("valid routing ID rejected: %v", err)
+	}
+
+	invalidIDs := []string{
+		"",
+		valid[:63],
+		"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+		"gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+		"../escape",
+	}
+	for _, routingID := range invalidIDs {
+		if err := validateRoutingID(routingID); !errors.Is(err, ErrInvalidRoutingID) {
+			t.Errorf("validateRoutingID(%q) error = %v, want ErrInvalidRoutingID", routingID, err)
+		}
+	}
+}
+
+func TestFileShardStoreRejectsPathTraversalRoutingID(t *testing.T) {
+	tempDir := t.TempDir()
+	root := filepath.Join(tempDir, "nested", "shards")
+	store, err := NewFileShardStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	data := []byte("path traversal must not escape the shard store")
+	shard := erasure.Shard{
+		Index:        0,
+		Data:         data,
+		Checksum:     blake3.Sum256(data),
+		OriginalSize: uint64(len(data)),
+	}
+	const maliciousID = "../escape"
+	escapePath := filepath.Join(tempDir, "escape.shard")
+
+	if err := store.Put(maliciousID, shard); !errors.Is(err, ErrInvalidRoutingID) {
+		t.Fatalf("Put with traversal ID error = %v, want ErrInvalidRoutingID", err)
+	}
+	if store.Has(maliciousID) {
+		t.Fatal("Has accepted a traversal-shaped routing ID")
+	}
+	if _, err := store.Get(maliciousID); !errors.Is(err, ErrInvalidRoutingID) {
+		t.Fatalf("Get with traversal ID error = %v, want ErrInvalidRoutingID", err)
+	}
+	if err := store.Delete(maliciousID); !errors.Is(err, ErrInvalidRoutingID) {
+		t.Fatalf("Delete with traversal ID error = %v, want ErrInvalidRoutingID", err)
+	}
+	if _, err := os.Stat(escapePath); !os.IsNotExist(err) {
+		t.Fatalf("traversal-shaped ID touched outside path %q (stat error %v)", escapePath, err)
 	}
 }
