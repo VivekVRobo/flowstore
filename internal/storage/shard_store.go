@@ -18,7 +18,7 @@ import (
 var (
 	ErrShardNotFound   = errors.New("shard not found in local store")
 	ErrQuotaExceeded   = errors.New("shard storage quota exceeded")
-	ErrInvalidRoutingID = errors.New("routing ID must be 64 lowercase hexadecimal characters")
+	ErrInvalidRoutingID= errors.New("routing ID must be 64 lowercase hexadecimal characters")
 )
 
 // ShardStore defines the storage interface exposed by each peer node.
