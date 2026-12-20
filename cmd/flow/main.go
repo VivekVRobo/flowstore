@@ -1109,6 +1109,14 @@ func planRestoreTargets(outDir string, files map[string]catalog.FileEntry) (map[
 		owners[key] = logicalPath
 		targets[logicalPath] = target
 	}
+
+	for _, target := range targets {
+		if _, err := os.Lstat(target); err == nil {
+			return nil, fmt.Errorf("restore target %q already exists; refusing to overwrite existing data", target)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("failed to inspect restore target %q: %w", target, err)
+		}
+	}
 	return targets, nil
 }
 
@@ -1219,7 +1227,7 @@ func cmdRestore(args []string) {
 		targetFile := targets[path]
 		fmt.Printf("\nRestoring %s (%d bytes) -> %s...\n", path, entry.Size, targetFile)
 
-		outF, err := os.Create(targetFile)
+		outF, err := os.OpenFile(targetFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Failed creating file %s: %v\n", targetFile, err)
 			restoreFailures++
