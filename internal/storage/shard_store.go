@@ -2,6 +2,7 @@ package storage
 
 import (
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -15,8 +16,9 @@ import (
 )
 
 var (
-	ErrShardNotFound = errors.New("shard not found in local store")
-	ErrQuotaExceeded = errors.New("shard storage quota exceeded")
+	ErrShardNotFound  = errors.New("shard not found in local store")
+	ErrQuotaExceeded  = errors.New("shard storage quota exceeded")
+	ErrInvalidRoutingID = errors.New("routing ID must be 64 lowercase hexadecimal characters")
 )
 
 // ShardStore defines the storage interface exposed by each peer node.
@@ -76,6 +78,17 @@ func newFileShardStore(rootDir string, directWrite bool, quotaBytes ...int64) (*
 
 const shardHeaderBytes int64 = 1 + 8 + 32
 
+func validateRoutingID(routingID string) error {
+	if len(routingID) != 64 {
+		return ErrInvalidRoutingID
+	}
+	decoded, err := hex.DecodeString(routingID)
+	if err != nil || hex.EncodeToString(decoded) != routingID {
+		return ErrInvalidRoutingID
+	}
+	return nil
+}
+
 func (s *FileShardStore) scanUsage() error {
 	return filepath.Walk(s.rootDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -89,6 +102,9 @@ func (s *FileShardStore) scanUsage() error {
 		}
 		base := filepath.Base(path)
 		routingID := base[:len(base)-len(".shard")]
+		if err := validateRoutingID(routingID); err != nil {
+			return fmt.Errorf("invalid shard filename %q: %w", base, err)
+		}
 		s.shardBytes[routingID] = info.Size()
 		s.usedBytes += info.Size()
 		return nil
@@ -141,6 +157,9 @@ func (s *FileShardStore) shardPath(routingID string) string {
 // Shard file format:
 // [1 byte: Index] + [8 bytes: OriginalSize] + [32 bytes: Checksum] + [N bytes: Data]
 func (s *FileShardStore) Put(routingID string, shard erasure.Shard) error {
+	if err := validateRoutingID(routingID); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !erasure.VerifyShard(shard) {
@@ -283,6 +302,9 @@ func writeShardFile(f *os.File, shard erasure.Shard, addCommitMarker bool) error
 
 // Get reads and validates a shard from disk.
 func (s *FileShardStore) Get(routingID string) (*erasure.Shard, error) {
+	if err := validateRoutingID(routingID); err != nil {
+		return nil, err
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -349,6 +371,9 @@ func (s *FileShardStore) Get(routingID string) (*erasure.Shard, error) {
 
 // Has checks if a shard exists in storage.
 func (s *FileShardStore) Has(routingID string) bool {
+	if validateRoutingID(routingID) != nil {
+		return false
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -362,6 +387,9 @@ func (s *FileShardStore) Has(routingID string) bool {
 
 // Delete removes a shard.
 func (s *FileShardStore) Delete(routingID string) error {
+	if err := validateRoutingID(routingID); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -397,6 +425,9 @@ func (s *FileShardStore) List() ([]string, error) {
 		if !info.IsDir() && filepath.Ext(path) == ".shard" && (!s.directWrite || s.hasCommitMarker(path)) {
 			base := filepath.Base(path)
 			routingID := base[:len(base)-len(".shard")]
+			if err := validateRoutingID(routingID); err != nil {
+				return fmt.Errorf("invalid shard filename %q: %w", base, err)
+			}
 			ids = append(ids, routingID)
 		}
 		return nil
