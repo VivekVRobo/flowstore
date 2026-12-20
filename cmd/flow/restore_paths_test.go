@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -60,5 +61,29 @@ func TestPlanRestoreTargetsRejectsNULPath(t *testing.T) {
 	_, err := planRestoreTargets(t.TempDir(), map[string]catalog.FileEntry{"bad\x00name": {}})
 	if err == nil {
 		t.Fatal("planRestoreTargets() accepted a catalog path containing NUL")
+	}
+}
+
+func TestPlanRestoreTargetsRejectsExistingOutput(t *testing.T) {
+	outDir := t.TempDir()
+	outputPath := filepath.Join(outDir, "config.json")
+	original := []byte("keep this file")
+	if err := os.WriteFile(outputPath, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := planRestoreTargets(outDir, map[string]catalog.FileEntry{
+		"robotics/config.json": {},
+	})
+	if err == nil || !strings.Contains(err.Error(), "refusing to overwrite existing data") {
+		t.Fatalf("planRestoreTargets() error = %v, want existing-output refusal", err)
+	}
+
+	got, err := os.ReadFile(outputPath)
+	if err != nil {
+		t.Fatalf("existing output disappeared: %v", err)
+	}
+	if string(got) != string(original) {
+		t.Fatalf("existing output changed to %q", got)
 	}
 }
