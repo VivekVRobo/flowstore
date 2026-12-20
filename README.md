@@ -37,7 +37,7 @@ The historical `cloud_studio` experiments are excluded from the FlowStore V2 sou
 
 ## Catalog restore behavior
 
-`flow restore <out-dir>` currently flattens catalog paths to their file basenames. Before restoring any file, it now checks the complete catalog for unsafe names and basename collisions. If two logical paths would write to the same output file, restore aborts before creating restored files rather than silently overwriting one object. Use separate output directories or recover the individual objects to distinct output paths when names collide.
+`flow restore <out-dir>` currently flattens catalog paths to their file basenames. Before restoring any file, it checks the complete catalog for unsafe names and basename collisions, then refuses to overwrite files already present in the output directory. If two catalog paths would map to one target, or a target already exists, restore stops before writing restored data. Use an empty output directory; exclusive file creation also guards against a file appearing after the preflight.
 
 ## Local data and credentials
 
